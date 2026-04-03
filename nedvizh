@@ -1,0 +1,669 @@
+import asyncio
+from aiogram import Bot, Dispatcher, F, Router
+from aiogram.filters import CommandStart, Command
+from aiogram.types import Message, ReplyKeyboardMarkup, KeyboardButton
+
+API_TOKEN = "8087097847:AAFh5u_2ioawmYmrceN2dKNXpRnsNB7tg_A"
+
+ADMIN_ID = 1368955268
+SECOND_ADMIN_ID = 712739573
+
+router = Router()
+
+user_state: dict[int, str] = {}
+user_data: dict[int, dict] = {}
+
+# --------------------------------------------------
+# КЛАВИАТУРЫ
+# --------------------------------------------------
+
+start_kb = ReplyKeyboardMarkup(
+    keyboard=[
+        [KeyboardButton(text="🏠 Подобрать недвижимость")],
+        [KeyboardButton(text="🏦 Помощь с ипотекой")],
+        [KeyboardButton(text="⚖️ Сопровождение сделки")],
+        [KeyboardButton(text="📞 Связаться со мной")],
+        [KeyboardButton(text="В начало")],
+    ],
+    resize_keyboard=True
+)
+
+purpose_kb = ReplyKeyboardMarkup(
+    keyboard=[
+        [KeyboardButton(text="Для себя 🏡")],
+        [KeyboardButton(text="Инвестиция 💼")],
+        [KeyboardButton(text="Сдача в аренду 🏢")],
+        [KeyboardButton(text="В начало")],
+    ],
+    resize_keyboard=True
+)
+
+city_kb = ReplyKeyboardMarkup(
+    keyboard=[
+        [KeyboardButton(text="Москва")],
+        [KeyboardButton(text="Московская область")],
+        [KeyboardButton(text="В начало")],
+    ],
+    resize_keyboard=True
+)
+
+location_type_kb = ReplyKeyboardMarkup(
+    keyboard=[
+        [KeyboardButton(text="Район")],
+        [KeyboardButton(text="Станция метро 🚇")],
+        [KeyboardButton(text="В начало")],
+    ],
+    resize_keyboard=True
+)
+
+property_type_kb = ReplyKeyboardMarkup(
+    keyboard=[
+        [KeyboardButton(text="Новостройка 🏗")],
+        [KeyboardButton(text="Вторичка 🏢")],
+        [KeyboardButton(text="Не определился 🤔")],
+        [KeyboardButton(text="В начало")],
+    ],
+    resize_keyboard=True
+)
+
+keys_kb = ReplyKeyboardMarkup(
+    keyboard=[
+        [KeyboardButton(text="Уже сейчас / как можно скорее 🔑")],
+        [KeyboardButton(text="В течение 6 месяцев")],
+        [KeyboardButton(text="В течение 12 месяцев")],
+        [KeyboardButton(text="1–2 года")],
+        [KeyboardButton(text="Не принципиально")],
+        [KeyboardButton(text="В начало")],
+    ],
+    resize_keyboard=True
+)
+
+rooms_kb = ReplyKeyboardMarkup(
+    keyboard=[
+        [KeyboardButton(text="Студия")],
+        [KeyboardButton(text="1")],
+        [KeyboardButton(text="2")],
+        [KeyboardButton(text="3")],
+        [KeyboardButton(text="Свой вариант")],
+        [KeyboardButton(text="В начало")],
+    ],
+    resize_keyboard=True
+)
+
+budget_kb = ReplyKeyboardMarkup(
+    keyboard=[
+        [KeyboardButton(text="До 10 млн 💰")],
+        [KeyboardButton(text="10–20 млн 💰")],
+        [KeyboardButton(text="20–30 млн 💰")],
+        [KeyboardButton(text="30+ млн 💰")],
+        [KeyboardButton(text="Свой вариант")],
+        [KeyboardButton(text="В начало")],
+    ],
+    resize_keyboard=True
+)
+
+payment_kb = ReplyKeyboardMarkup(
+    keyboard=[
+        [KeyboardButton(text="Ипотека 🏦")],
+        [KeyboardButton(text="Наличные 💵")],
+        [KeyboardButton(text="Комбинированно ⚖️")],
+        [KeyboardButton(text="В начало")],
+    ],
+    resize_keyboard=True
+)
+
+deal_time_kb = ReplyKeyboardMarkup(
+    keyboard=[
+        [KeyboardButton(text="Срочно ⏳")],
+        [KeyboardButton(text="1–3 месяца")],
+        [KeyboardButton(text="3–6 месяцев")],
+        [KeyboardButton(text="Пока изучаю 👀")],
+        [KeyboardButton(text="В начало")],
+    ],
+    resize_keyboard=True
+)
+
+mortgage_help_kb = ReplyKeyboardMarkup(
+    keyboard=[
+        [KeyboardButton(text="Нужен предварительный расчет 📊")],
+        [KeyboardButton(text="Первичная консультация 💬")],
+        [KeyboardButton(text="В начало")],
+    ],
+    resize_keyboard=True
+)
+
+legal_kb = ReplyKeyboardMarkup(
+    keyboard=[
+        [KeyboardButton(text="Полное сопровождение сделки 🤝")],
+        [KeyboardButton(text="Правовая экспертиза объекта и субъекта 📑")],
+        [KeyboardButton(text="Консультация 💬")],
+        [KeyboardButton(text="В начало")],
+    ],
+    resize_keyboard=True
+)
+
+phone_kb = ReplyKeyboardMarkup(
+    keyboard=[
+        [KeyboardButton(text="📲 Отправить номер телефона", request_contact=True)],
+        [KeyboardButton(text="В начало")],
+    ],
+    resize_keyboard=True,
+    one_time_keyboard=True
+)
+
+text_kb = ReplyKeyboardMarkup(
+    keyboard=[
+        [KeyboardButton(text="Пропустить")],
+        [KeyboardButton(text="В начало")],
+    ],
+    resize_keyboard=True
+)
+
+# --------------------------------------------------
+# ДОПУСТИМЫЕ ЗНАЧЕНИЯ
+# --------------------------------------------------
+
+VALID_PURPOSE = {"Для себя 🏡", "Инвестиция 💼", "Сдача в аренду 🏢"}
+VALID_CITY = {"Москва", "Московская область"}
+VALID_LOCATION_TYPE = {"Район", "Станция метро 🚇"}
+VALID_PROPERTY_TYPE = {"Новостройка 🏗", "Вторичка 🏢", "Не определился 🤔"}
+VALID_KEYS = {
+    "Уже сейчас / как можно скорее 🔑",
+    "В течение 6 месяцев",
+    "В течение 12 месяцев",
+    "1–2 года",
+    "Не принципиально",
+}
+VALID_ROOMS = {"Студия", "1", "2", "3", "Свой вариант"}
+VALID_BUDGET = {
+    "До 10 млн 💰",
+    "10–20 млн 💰",
+    "20–30 млн 💰",
+    "30+ млн 💰",
+    "Свой вариант",
+}
+VALID_PAYMENT = {"Ипотека 🏦", "Наличные 💵", "Комбинированно ⚖️"}
+VALID_DEAL_TIME = {"Срочно ⏳", "1–3 месяца", "3–6 месяцев", "Пока изучаю 👀"}
+VALID_MORTGAGE_HELP = {"Нужен предварительный расчет 📊", "Первичная консультация 💬"}
+VALID_LEGAL = {
+    "Полное сопровождение сделки 🤝",
+    "Правовая экспертиза объекта и субъекта 📑",
+    "Консультация 💬",
+}
+
+PHONE_STATES = {"phone_buy", "phone_mortgage", "phone_legal", "phone_contact"}
+
+# --------------------------------------------------
+# ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
+# --------------------------------------------------
+
+def reset_user_flow(message: Message) -> None:
+    uid = message.from_user.id
+    user_data[uid] = {
+        "full_name": message.from_user.full_name,
+        "username": message.from_user.username,
+    }
+
+def ensure_user_record(message: Message) -> None:
+    uid = message.from_user.id
+    user_data.setdefault(uid, {})
+    user_data[uid]["full_name"] = message.from_user.full_name
+    user_data[uid]["username"] = message.from_user.username
+
+async def safe_send(bot: Bot, chat_id: int, text: str) -> None:
+    try:
+        await bot.send_message(chat_id, text)
+    except Exception:
+        pass
+
+async def send_lead(bot: Bot, uid: int) -> None:
+    data = user_data.get(uid, {})
+    direction = data.get("direction", "—")
+
+    recipients = [ADMIN_ID]
+
+    lines = [
+        "🆕 Новая заявка",
+        f"Направление: {direction}",
+        f"Имя: {data.get('full_name', '—')}",
+        f"Username: @{data.get('username')}" if data.get("username") else "Username: —",
+        f"Телефон: {data.get('phone', '—')}",
+    ]
+
+    if direction == "Подбор недвижимости":
+        fields = [
+            ("purpose", "Цель покупки"),
+            ("city", "Локация"),
+            ("location_type", "Формат локации"),
+            ("location_detail", "Уточнение локации"),
+            ("property_type", "Тип недвижимости"),
+            ("keys_timing", "Когда нужны ключи"),
+            ("rooms", "Комнат"),
+            ("budget", "Диапазон покупки"),
+            ("payment_type", "Оплата"),
+            ("deal_time", "Срок выхода на сделку"),
+            ("comment", "Комментарий"),
+        ]
+    elif direction == "Помощь с ипотекой":
+        fields = [
+            ("mortgage_help", "Запрос по ипотеке"),
+            ("comment", "Комментарий"),
+        ]
+        recipients = [ADMIN_ID, SECOND_ADMIN_ID]
+    elif direction == "Сопровождение сделки":
+        fields = [
+            ("legal_service", "Услуга"),
+            ("comment", "Комментарий"),
+        ]
+        recipients = [ADMIN_ID, SECOND_ADMIN_ID]
+    elif direction == "Связаться со мной":
+        fields = [
+            ("comment", "Комментарий"),
+        ]
+    else:
+        fields = []
+
+    for key, title in fields:
+        value = data.get(key)
+        if value:
+            lines.append(f"{title}: {value}")
+
+    text_message = "\n".join(lines)
+
+    for chat_id in recipients:
+        await safe_send(bot, chat_id, text_message)
+
+async def finish_application(message: Message) -> None:
+    user_state[message.from_user.id] = "start"
+    await message.answer(
+        "Отлично, заявку получил ✅\n"
+        "Скоро свяжусь с вами.\n"
+        "Спасибо 🤝",
+        reply_markup=start_kb
+    )
+
+# --------------------------------------------------
+# СТАРТ И В НАЧАЛО
+# --------------------------------------------------
+
+@router.message(CommandStart())
+async def start_handler(message: Message):
+    reset_user_flow(message)
+    user_state[message.from_user.id] = "start"
+
+    await message.answer(
+        "Привет, я Миклашевич Сергей 👋\n"
+        "Подберу для вас недвижимость в Москве или Московской области под ваш запрос и бюджет 🏠\n"
+        "Также помогу с юридическим сопровождением сделки и оформлением ипотеки 📑\n\n"
+        "Начнём? 👇",
+        reply_markup=start_kb
+    )
+
+@router.message(F.text == "В начало")
+async def back_to_start_handler(message: Message):
+    await start_handler(message)
+
+# --------------------------------------------------
+# ГЛАВНЫЕ ВЕТКИ
+# --------------------------------------------------
+
+@router.message(F.text == "🏠 Подобрать недвижимость")
+async def begin_selection(message: Message):
+    reset_user_flow(message)
+    uid = message.from_user.id
+    user_state[uid] = "buy_purpose"
+    user_data[uid]["direction"] = "Подбор недвижимости"
+
+    await message.answer("Ваша цель покупки? 🎯", reply_markup=purpose_kb)
+
+@router.message(F.text == "🏦 Помощь с ипотекой")
+async def mortgage_start(message: Message):
+    reset_user_flow(message)
+    uid = message.from_user.id
+    user_state[uid] = "mortgage_help"
+    user_data[uid]["direction"] = "Помощь с ипотекой"
+
+    await message.answer("Чем могу помочь? 🏦", reply_markup=mortgage_help_kb)
+
+@router.message(F.text == "⚖️ Сопровождение сделки")
+async def legal_start(message: Message):
+    reset_user_flow(message)
+    uid = message.from_user.id
+    user_state[uid] = "legal_service"
+    user_data[uid]["direction"] = "Сопровождение сделки"
+
+    await message.answer("Что вам необходимо? ⚖️", reply_markup=legal_kb)
+
+@router.message(F.text == "📞 Связаться со мной")
+async def contact_me(message: Message):
+    reset_user_flow(message)
+    uid = message.from_user.id
+    user_state[uid] = "contact_message"
+    user_data[uid]["direction"] = "Связаться со мной"
+
+    await message.answer(
+        "Напишите коротко, с каким вопросом вы обращаетесь 💬",
+        reply_markup=text_kb
+    )
+
+# --------------------------------------------------
+# ОБРАБОТКА КОНТАКТА
+# --------------------------------------------------
+
+@router.message(F.contact)
+async def contact_handler(message: Message, bot: Bot):
+    ensure_user_record(message)
+    uid = message.from_user.id
+    state = user_state.get(uid)
+
+    if state not in PHONE_STATES:
+        await message.answer("Нажмите /start", reply_markup=start_kb)
+        return
+
+    user_data[uid]["phone"] = message.contact.phone_number
+    await send_lead(bot, uid)
+    await finish_application(message)
+
+# --------------------------------------------------
+# ОСНОВНАЯ ЛОГИКА
+# --------------------------------------------------
+
+@router.message(Command(commands=["start"]))
+async def ignore_duplicate_start_command(message: Message):
+    return
+
+@router.message()
+async def flow_handler(message: Message):
+    ensure_user_record(message)
+    uid = message.from_user.id
+    state = user_state.get(uid)
+
+    if not message.text:
+        return
+
+    text = message.text.strip()
+
+    if text.startswith("/"):
+        return
+
+    if not state:
+        await message.answer("Нажмите /start", reply_markup=start_kb)
+        return
+
+    # ---------------- ПОДБОР ----------------
+
+    if state == "buy_purpose":
+        if text not in VALID_PURPOSE:
+            await message.answer("Выберите вариант кнопкой ниже 👇", reply_markup=purpose_kb)
+            return
+
+        user_data[uid]["purpose"] = text
+        user_state[uid] = "buy_city"
+        await message.answer("Где рассматриваете покупку недвижимости? 📍", reply_markup=city_kb)
+        return
+
+    if state == "buy_city":
+        if text not in VALID_CITY:
+            await message.answer("Выберите вариант кнопкой ниже 👇", reply_markup=city_kb)
+            return
+
+        user_data[uid]["city"] = text
+
+        if text == "Москва":
+            user_state[uid] = "location_type"
+            await message.answer(
+                "Давайте определим район или метро, где будем подбирать для вас недвижимость.\n"
+                "Выберите вариант ниже 👇",
+                reply_markup=location_type_kb
+            )
+        else:
+            user_state[uid] = "location_detail"
+            user_data[uid]["location_type"] = "Город"
+            await message.answer(
+                "Напишите город, в котором будем подбирать для вас недвижимость 🏙",
+                reply_markup=text_kb
+            )
+        return
+
+    if state == "location_type":
+        if text not in VALID_LOCATION_TYPE:
+            await message.answer("Выберите вариант кнопкой ниже 👇", reply_markup=location_type_kb)
+            return
+
+        user_data[uid]["location_type"] = text
+        user_state[uid] = "location_detail"
+
+        if text == "Район":
+            await message.answer("Напишите предпочитаемый район 🏘", reply_markup=text_kb)
+        else:
+            await message.answer("Напишите предпочитаемую станцию метро 🚇", reply_markup=text_kb)
+        return
+
+    if state == "location_detail":
+        if not text or text == "В начало":
+            await message.answer("Введите название текстом ✍️", reply_markup=text_kb)
+            return
+
+        user_data[uid]["location_detail"] = text
+        user_state[uid] = "property_type"
+        await message.answer("Какой тип недвижимости рассматриваете? 🏢", reply_markup=property_type_kb)
+        return
+
+    if state == "property_type":
+        if text not in VALID_PROPERTY_TYPE:
+            await message.answer("Выберите вариант кнопкой ниже 👇", reply_markup=property_type_kb)
+            return
+
+        user_data[uid]["property_type"] = text
+
+        if text == "Новостройка 🏗":
+            user_state[uid] = "keys_timing"
+            await message.answer("Когда вам ориентировочно нужны ключи? 🔑", reply_markup=keys_kb)
+        else:
+            user_state[uid] = "rooms"
+            await message.answer("Сколько комнат рассматриваете? 🛏", reply_markup=rooms_kb)
+        return
+
+    if state == "keys_timing":
+        if text not in VALID_KEYS:
+            await message.answer("Выберите вариант кнопкой ниже 👇", reply_markup=keys_kb)
+            return
+
+        user_data[uid]["keys_timing"] = text
+        user_state[uid] = "rooms"
+        await message.answer("Сколько комнат рассматриваете? 🛏", reply_markup=rooms_kb)
+        return
+
+    if state == "rooms":
+        if text not in VALID_ROOMS:
+            await message.answer("Выберите вариант кнопкой ниже 👇", reply_markup=rooms_kb)
+            return
+
+        if text == "Свой вариант":
+            user_state[uid] = "rooms_custom"
+            await message.answer(
+                "Напишите, сколько комнат или какой формат нужен ✍️",
+                reply_markup=text_kb
+            )
+        else:
+            user_data[uid]["rooms"] = text
+            user_state[uid] = "budget"
+            await message.answer(
+                "В каком диапазоне рассматриваете покупку? 💰",
+                reply_markup=budget_kb
+            )
+        return
+
+    if state == "rooms_custom":
+        if not text or text == "В начало":
+            await message.answer("Введите количество комнат текстом ✍️", reply_markup=text_kb)
+            return
+
+        user_data[uid]["rooms"] = text
+        user_state[uid] = "budget"
+        await message.answer(
+            "В каком диапазоне рассматриваете покупку? 💰",
+            reply_markup=budget_kb
+        )
+        return
+
+    if state == "budget":
+        if text not in VALID_BUDGET:
+            await message.answer("Выберите вариант кнопкой ниже 👇", reply_markup=budget_kb)
+            return
+
+        if text == "Свой вариант":
+            user_state[uid] = "budget_custom"
+            await message.answer("Напишите ваш диапазон покупки ✍️", reply_markup=text_kb)
+        else:
+            user_data[uid]["budget"] = text
+            user_state[uid] = "payment_type"
+            await message.answer("Каким способом планируете покупку? 💳", reply_markup=payment_kb)
+        return
+
+    if state == "budget_custom":
+        if not text or text == "В начало":
+            await message.answer("Введите диапазон покупки текстом ✍️", reply_markup=text_kb)
+            return
+
+        user_data[uid]["budget"] = text
+        user_state[uid] = "payment_type"
+        await message.answer("Каким способом планируете покупку? 💳", reply_markup=payment_kb)
+        return
+
+    if state == "payment_type":
+        if text not in VALID_PAYMENT:
+            await message.answer("Выберите вариант кнопкой ниже 👇", reply_markup=payment_kb)
+            return
+
+        user_data[uid]["payment_type"] = text
+        user_state[uid] = "deal_time"
+        await message.answer("В какие сроки планируете выходить на сделку? ⏳", reply_markup=deal_time_kb)
+        return
+
+    if state == "deal_time":
+        if text not in VALID_DEAL_TIME:
+            await message.answer("Выберите вариант кнопкой ниже 👇", reply_markup=deal_time_kb)
+            return
+
+        user_data[uid]["deal_time"] = text
+        user_state[uid] = "comment_buy"
+        await message.answer(
+            "Хотите что-то уточнить или добавить к запросу? 💬\n"
+            "(например: застройщик, этаж, вид из окна и т.д.)",
+            reply_markup=text_kb
+        )
+        return
+
+    if state == "comment_buy":
+        if text == "Пропустить":
+            user_data[uid]["comment"] = "Без комментария"
+        else:
+            user_data[uid]["comment"] = text
+
+        user_state[uid] = "phone_buy"
+        await message.answer(
+            "Подберу для вас несколько вариантов под ваш запрос и бюджет\n"
+            "Оставьте номер — свяжусь с вами и обсудим детали 📲",
+            reply_markup=phone_kb
+        )
+        return
+
+    # ---------------- ИПОТЕКА ----------------
+
+    if state == "mortgage_help":
+        if text not in VALID_MORTGAGE_HELP:
+            await message.answer("Выберите вариант кнопкой ниже 👇", reply_markup=mortgage_help_kb)
+            return
+
+        user_data[uid]["mortgage_help"] = text
+        user_state[uid] = "mortgage_comment"
+        await message.answer(
+            "Опишите вашу ситуацию или нажмите кнопку ниже, чтобы отправить номер телефона 📲",
+            reply_markup=phone_kb
+        )
+        return
+
+    if state == "mortgage_comment":
+        if text == "📲 Отправить номер телефона":
+            await message.answer("Нажмите кнопку ниже 👇", reply_markup=phone_kb)
+            return
+
+        user_data[uid]["comment"] = text
+        user_state[uid] = "phone_mortgage"
+        await message.answer(
+            "Оставьте номер — свяжусь с вами и обсудим детали 📲",
+            reply_markup=phone_kb
+        )
+        return
+
+    # ---------------- ЮРСОПРОВОЖДЕНИЕ ----------------
+
+    if state == "legal_service":
+        if text not in VALID_LEGAL:
+            await message.answer("Выберите вариант кнопкой ниже 👇", reply_markup=legal_kb)
+            return
+
+        user_data[uid]["legal_service"] = text
+        user_state[uid] = "legal_comment"
+        await message.answer(
+            "Опишите вашу ситуацию или нажмите кнопку ниже, чтобы отправить номер телефона для связи 📲",
+            reply_markup=phone_kb
+        )
+        return
+
+    if state == "legal_comment":
+        if text == "📲 Отправить номер телефона":
+            await message.answer("Нажмите кнопку ниже 👇", reply_markup=phone_kb)
+            return
+
+        user_data[uid]["comment"] = text
+        user_state[uid] = "phone_legal"
+        await message.answer(
+            "Оставьте номер — свяжусь с вами и обсудим детали 📲",
+            reply_markup=phone_kb
+        )
+        return
+
+    # ---------------- СВЯЗАТЬСЯ СО МНОЙ ----------------
+
+    if state == "contact_message":
+        if not text or text == "В начало":
+            await message.answer("Напишите сообщение текстом ✍️", reply_markup=text_kb)
+            return
+
+        user_data[uid]["comment"] = text
+        user_state[uid] = "phone_contact"
+        await message.answer(
+            "Оставьте номер — свяжусь с вами и обсудим детали 📲",
+            reply_markup=phone_kb
+        )
+        return
+
+    # ---------------- ОЖИДАНИЕ НОМЕРА ----------------
+
+    if state in PHONE_STATES:
+        await message.answer(
+            "Вам не нужно вводить номер телефона 👇\n"
+            "Просто нажмите кнопку ниже 📲",
+            reply_markup=phone_kb
+        )
+        return
+
+    await message.answer(
+        "Нажмите /start для перезапуска бота.",
+        reply_markup=start_kb
+    )
+
+# --------------------------------------------------
+# ЗАПУСК
+# --------------------------------------------------
+
+async def main():
+    bot = Bot(API_TOKEN)
+    dp = Dispatcher()
+    dp.include_router(router)
+    await dp.start_polling(bot)
+
+if __name__ == "__main__":
+    asyncio.run(main())
